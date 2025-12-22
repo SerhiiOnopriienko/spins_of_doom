@@ -1,110 +1,91 @@
 import { State } from "../State";
 import { gameConfig, GAME } from "../../GAME";
 import { GameState } from "./StateDefinitions";
-import GameControlArea from "../../dom/gameControlArea";
 import { PlayerControlButton } from "../blocks/game-ready/PlayerControlButtons";
 import { SetSymbolsToReel } from "../blocks/game-ready/SetSymbolsToReel";
 import { AnimateOccasional } from "../blocks/game-ready/AnimateOccasional";
+import { updateGameInfo } from "../../utils/GameInfoHelper";
 
 export class GameReadyState extends State {
+  setupEvents(): void {
+    console.log("🎮---------------------GameReadyState---------------------🎮");
 
-    setupEvents(): void {
+    const { events } = GAME;
+    events.changeBet.add(this._updateBet.bind(this));
+    events.gameInfo.add(updateGameInfo.bind(this));
+  }
 
-        console.log("🎮---------------------GameReadyState---------------------🎮");
+  modelChanges(): void {
+    this._prepareDisplayReel();
+    this._resetLastWinAmount();
+  }
 
-        const { events } = GAME;
-        events.changeBet.add(this._updateBet.bind(this));
-        events.gameInfo.add(this._updateGameInfo.bind(this));
+  setupBlocks(): void {
+    this.blocks = [
+      new SetSymbolsToReel("Set symbols to reel"),
+      new AnimateOccasional("Animate occasional"),
+      new PlayerControlButton("Player control button"),
+    ];
+  }
+
+  removeEvents(): void {
+    const { events } = GAME;
+
+    events.changeBet.removeAll();
+    events.spinButton.removeAll();
+    events.gameInfo.removeAll();
+  }
+
+  exitState(): void {
+    GAME.states[GameState.SPIN_RESULT].enterState();
+  }
+
+  //-----------------------------------------------------------------------------------//
+
+  private _prepareDisplayReel(): void {
+    const { reel, result } = this.models;
+
+    reel.reelDisplay = [];
+    reel.reelDisplay = result.spinResult;
+    result.spinResult = [];
+  }
+
+  private _resetLastWinAmount(): void {
+    this.models.result.lastWinAmount = 0;
+  }
+
+  private _updateBet(betChange: number): void {
+    const { bet } = this.models;
+    const { events } = GAME;
+
+    GAME.sound?.play("UI-pick");
+
+    if (betChange === 1) {
+      const dynamicChangeAmount =
+        bet.betAmount >= 50 ? 50 : gameConfig.betChangeAmount;
+
+      const potentialSpend =
+        ((bet.bankBalance + bet.betAmount) / dynamicChangeAmount) *
+        dynamicChangeAmount;
+
+      var incremementsRemaining =
+        (potentialSpend - bet.betAmount) / dynamicChangeAmount;
+      if (incremementsRemaining >= 1) {
+        bet.betAmount += dynamicChangeAmount;
+        bet.bankBalance -= dynamicChangeAmount;
+      }
     }
 
-    modelChanges(): void {
-
-        this._prepareDisplayReel();
-        this._resetLastWinAmount();
+    if (betChange === -1) {
+      const dynamicChangeAmount =
+        bet.betAmount > 50 ? 50 : gameConfig.betChangeAmount;
+      var decremementsRemaining = bet.betAmount / dynamicChangeAmount;
+      if (decremementsRemaining > 1) {
+        bet.betAmount -= dynamicChangeAmount;
+        bet.bankBalance += dynamicChangeAmount;
+      }
     }
 
-    setupBlocks(): void {
-
-        this.blocks = [
-            new SetSymbolsToReel("Set symbols to reel"),
-            new AnimateOccasional("Animate occasional"),
-            new PlayerControlButton("Player control button"),
-        ];
-    }
-
-    removeEvents(): void {
-
-        const { events } = GAME;
-
-        events.changeBet.removeAll();
-        events.spinButton.removeAll();
-        events.gameInfo.removeAll();
-    }
-
-    exitState(): void {
-
-        GAME.states[GameState.SPIN_RESULT].enterState();
-    }
-
-    //-----------------------------------------------------------------------------------//
-
-    private _prepareDisplayReel(): void {
-
-        const { reel, result } = this.models;
-
-        reel.reelDisplay = [];
-        reel.reelDisplay = result.spinResult;
-        result.spinResult = [];
-    }
-
-    private _resetLastWinAmount(): void {
-
-        this.models.result.lastWinAmount = 0;
-    }
-
-    private _updateBet(betChange: number): void {
-
-        const { bet } = this.models;
-        const { events } = GAME;
-        
-        GAME.sound?.play('UI-pick');
-
-        if (betChange === 1) {
-            const dynamicChangeAmount = bet.betAmount >= 50 ? 50 : gameConfig.betChangeAmount;
-            
-            const potentialSpend = ((bet.bankBalance + bet.betAmount) / dynamicChangeAmount) * dynamicChangeAmount;
-
-            var incremementsRemaining = ((potentialSpend - bet.betAmount) / dynamicChangeAmount);
-            if (incremementsRemaining >= 1) {
-
-                bet.betAmount += dynamicChangeAmount;
-                bet.bankBalance -= dynamicChangeAmount;
-            }
-        }
-
-        if (betChange === -1) {
-
-            const dynamicChangeAmount = bet.betAmount > 50 ? 50 : gameConfig.betChangeAmount;
-            var decremementsRemaining = bet.betAmount / dynamicChangeAmount;
-            if (decremementsRemaining > 1) {
-
-                bet.betAmount -= dynamicChangeAmount;
-                bet.bankBalance += dynamicChangeAmount;
-            }
-        }
-
-        events.gameInfo.dispatch();
-    }
-
-    private _updateGameInfo(): void {
-
-        const { bet } = this.models;
-
-        const gameControlArea = GameControlArea.getInstance();
-
-        if (gameControlArea) {
-
-            gameControlArea.setBankInfo(bet.betAmount, bet.bankBalance);
-        }
-    }
+    events.gameInfo.dispatch();
+  }
 }
